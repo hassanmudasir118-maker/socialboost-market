@@ -157,9 +157,35 @@ export const api = {
   myWithdrawals: () => request("/wallet/withdrawals"),
   requestWithdrawal: (amount) => request("/wallet/withdrawals", { method: "POST", body: { amount } }),
 
+  // Add Money (deposits), balance, refunds
+  depositsConfig: () => request("/deposits/config"),
+  depositsWallet: () => request("/deposits/wallet"),
+  depositStart: (amount, method) => request("/deposits", { method: "POST", body: { amount, method } }),
+  depositProof: (id, reference, senderNumber) => request(`/deposits/${id}/proof`, { method: "POST", body: { reference, senderNumber } }),
+  depositCancel: (id) => request(`/deposits/${id}/cancel`, { method: "POST" }),
+  refundRequest: (payload) => request("/deposits/refunds", { method: "POST", body: payload }),
+  payCampaignFromBalance: (campaignId) => request(`/deposits/pay/campaign/${campaignId}`, { method: "POST" }),
+  payTaskOrderFromBalance: (orderId) => request(`/deposits/pay/task-order/${orderId}`, { method: "POST" }),
+  adminDeposits: () => request("/deposits/admin/list"),
+  adminApproveDeposit: (id) => request(`/deposits/admin/${id}/approve`, { method: "POST" }),
+  adminRejectDeposit: (id, reason) => request(`/deposits/admin/${id}/reject`, { method: "POST", body: { reason } }),
+  adminRefundPaid: (id) => request(`/deposits/admin/refunds/${id}/paid`, { method: "POST" }),
+  adminRefundReject: (id, reason) => request(`/deposits/admin/refunds/${id}/reject`, { method: "POST", body: { reason } }),
+
   // Membership
   getMembership: () => request("/membership"),
-  requestMembership: (planId, paymentReference) => request("/membership/request", { method: "POST", body: { planId, paymentReference } }),
+  requestMembership: (planId, paymentReference, billing = "MONTHLY") => request("/membership/request", { method: "POST", body: { planId, paymentReference, billing } }),
+  buyMembershipFromBalance: (planId, billing) => request("/membership/buy-from-balance", { method: "POST", body: { planId, billing } }),
+  setAutoRenew: (on) => request("/membership/auto-renew", { method: "POST", body: { on } }),
+  membershipInvoices: () => request("/membership/invoices"),
+  membershipInvoice: (id) => request(`/membership/invoices/${id}`),
+  adminEarnings: (days) => request(`/earnings?days=${days}`),
+  adminEarningsCsv: async (days) => {
+    const res = await fetch(`${BASE_URL}/earnings/export.csv?days=${days}`, { headers: { Authorization: `Bearer ${getAccessToken()}` } });
+    if (!res.ok) throw new Error("Could not download the report");
+    return res.blob();
+  },
+  taskProgress: () => request("/tasks/progress"),
   adminMembershipRequests: () => request("/membership/admin/requests"),
   adminApproveMembership: (id) => request(`/membership/admin/requests/${id}/approve`, { method: "POST" }),
   adminRejectMembership: (id) => request(`/membership/admin/requests/${id}/reject`, { method: "POST" }),

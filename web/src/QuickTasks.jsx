@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { ExternalLink, CheckCircle2 } from "lucide-react";
+import { ExternalLink, CheckCircle2, Flame, Trophy, Medal } from "lucide-react";
 import { api } from "./api";
 import { fmt, PLATFORM_ICONS, PLATFORM_LABELS, PLATFORM_COLORS } from "./shared";
 
@@ -8,6 +8,45 @@ const STATUS_BADGE = { PENDING: "badge-gold", APPROVED: "badge-mint", REJECTED: 
 
 function loadName() { try { return localStorage.getItem("sbm_task_username") || ""; } catch { return ""; } }
 function saveName(v) { try { localStorage.setItem("sbm_task_username", v); } catch { /* ignore */ } }
+
+const LEVEL_COLOR = { STARTER: "#929BA8", BRONZE: "#CD7F32", SILVER: "#C0C7D1", GOLD: "#D8A94E", PLATINUM: "#7FD6E8", DIAMOND: "#8B93F8" };
+
+// Level, streak and this week's leaderboard. Levels are a badge plus a higher
+// daily task limit; they never add money by themselves.
+function ProgressCard({ p, earned }) {
+  const color = LEVEL_COLOR[p.level.id];
+  return (
+    <div className="prog-card wl-fade">
+      <div className="prog-top">
+        <div className="prog-level" style={{ borderColor: color, color }}>
+          <Medal size={22} />
+          <div><div className="disp" style={{ fontSize: 18, fontWeight: 700 }}>{p.level.name}</div><div className="row-sub">Level {p.level.number}</div></div>
+        </div>
+        <div className="prog-stat"><div className="mono prog-num"><Flame size={18} style={{ color: p.streak > 0 ? "var(--coral)" : "var(--text-faint)", verticalAlign: -3 }} /> {p.streak}</div><div className="row-sub">day streak</div></div>
+        <div className="prog-stat"><div className="mono prog-num">{p.approved}</div><div className="row-sub">tasks approved</div></div>
+        {earned !== undefined && <div className="prog-stat"><div className="mono prog-num" style={{ color: "var(--mint)" }}>{fmt(earned)}</div><div className="row-sub">earned</div></div>}
+      </div>
+      {p.next ? (
+        <div style={{ marginTop: 14 }}>
+          <div className="prog-bar"><div style={{ width: `${Math.round(p.next.progress * 100)}%`, background: color }} /></div>
+          <div className="row-sub" style={{ marginTop: 6 }}>{p.next.remaining} more approved tasks to reach <b>{p.next.name}</b>. Higher levels get a bigger daily limit (now {p.level.dailyLimit} tasks a day).</div>
+        </div>
+      ) : <div className="row-sub" style={{ marginTop: 12 }}>You are at the top level. Daily limit: {p.level.dailyLimit} tasks.</div>}
+      {p.streak === 0 && <div className="row-sub" style={{ marginTop: 8 }}>Do one task today to start a streak.</div>}
+      {p.leaderboard.length > 0 && (
+        <div style={{ marginTop: 16 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, marginBottom: 6 }}><Trophy size={16} style={{ color: "var(--gold)" }} /> This week's top creators</div>
+          {p.leaderboard.map((r) => (
+            <div key={r.rank} className={`lb-row ${r.you ? "me" : ""}`}>
+              <span className="mono lb-rank">{r.rank}</span><span>{r.you ? "You" : r.name}</span><span className="mono" style={{ marginLeft: "auto" }}>{r.count} tasks</span>
+            </div>
+          ))}
+          {p.myRank && p.myRank > 10 && <div className="row-sub" style={{ marginTop: 6 }}>Your rank this week: #{p.myRank} ({p.myWeek} tasks)</div>}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function TaskCard({ task, minSeconds, onDone }) {
   const [phase, setPhase] = useState("idle"); // idle -> opened -> (ready)
@@ -83,12 +122,14 @@ function TaskCard({ task, minSeconds, onDone }) {
 
 export default function QuickTasks() {
   const [data, setData] = useState(null);
+  const [progress, setProgress] = useState(null);
   const [mine, setMine] = useState(null);
   const [err, setErr] = useState(null);
 
   const load = () => {
     api.availableTasks().then(setData).catch((e) => setErr(e.message));
     api.myTasks().then(setMine).catch(() => {});
+    api.taskProgress().then(setProgress).catch(() => {});
   };
   useEffect(() => { load(); }, []);
 
@@ -109,7 +150,9 @@ export default function QuickTasks() {
         </div>
       </div>
 
-      <h3 style={{ margin: "0 0 12px" }}>Available tasks</h3>
+      {progress && <ProgressCard p={progress} earned={mine ? mine.totals.approved : undefined} />}
+
+      <h3 style={{ margin: "22px 0 12px" }}>Available tasks</h3>
       {data.tasks.length === 0 ? <div className="empty">No tasks right now. Please check again soon.</div>
         : data.tasks.map((t) => <TaskCard key={t.id} task={t} minSeconds={data.minSeconds} onDone={load} />)}
 

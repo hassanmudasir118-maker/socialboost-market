@@ -86,6 +86,8 @@ function OrderForm({ rates, onCreated }) {
 
 function OrderCard({ order, rates, reload }) {
   const [method, setMethod] = useState("EASYPAISA");
+  const [balance, setBalance] = useState(0);
+  useEffect(() => { if (order.status === "PENDING_PAYMENT") api.depositsWallet().then((r) => setBalance(r.balance)).catch(() => {}); }, [order.status]);
   const [ref, setRef] = useState("");
   const [claims, setClaims] = useState(null);
   const [err, setErr] = useState(null);
@@ -125,6 +127,7 @@ function OrderCard({ order, rates, reload }) {
               <input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="e.g. 1234567890" />
             </div>
             <div style={{ display: "flex", gap: 10 }}>
+              {balance >= order.total && <button className="btn btn-primary btn-sm" onClick={() => wrap(() => api.payTaskOrderFromBalance(order.id))}>Pay from balance ({fmt(balance)})</button>}
               <button className="btn btn-primary btn-sm" disabled={ref.trim().length < 3} onClick={() => wrap(() => api.payTaskOrder(order.id, method, ref))}>I have paid</button>
               <button className="btn btn-ghost btn-sm" onClick={() => wrap(() => api.cancelTaskOrder(order.id))}>Cancel order</button>
             </div>

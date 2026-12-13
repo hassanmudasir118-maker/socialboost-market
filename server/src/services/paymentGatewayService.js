@@ -331,6 +331,40 @@ async function resolveManualPayment({ paymentId, adminId, confirm, reason }) {
   });
 }
 
+
+/** Pays for a campaign from the advertiser's Add Money balance. Same fee/escrow bookkeeping as the other checkouts; the money moves only if the balance really covers it. */
+async function payCampaignFromFunds({ campaignId, advertiserId }) {
+  return transaction(async () => {
+    const campaign = await get("SELECT * FROM campaigns WHERE id = ? FOR UPDATE", [campaignId]);
+    if (!campaign) throw httpError(404, "Campaign not found");
+    if (campaign.advertiser_id !== advertiserId) throw httpError(403, "Not your campaign");
+    if (campaign.status !== "PENDING_PAYMENT") throw httpError(400, `Campaign must be Pending Payment to pay (currently ${campaign.status})`);
+    const waiting = await get("SELECT id FROM payments WHERE campaign_id = ? AND status = 'PENDING' AND manual_review_status = 'PENDING_REVIEW'", [campaignId]);
+    if (waiting) throw httpError(400, "A payment for this campaign is already waiting for admin review");
+
+    const settings = await settingsService.getSettings();
+    let commissionBps = settings.commission_bps;
+    if (campaign.promo_code) commissionBps = campaign.commission_bps;
+    else commissionBps = Math.max(0, commissionBps - (await membershipService.getDiscountBps(advertiserId)));
+    await run("UPDATE campaigns SET commission_bps = ? WHERE id = ?", [commissionBps, campaignId]);
+    const feeCents = applyBps(campaign.budget_cents, commissionBps);
+
+    const id = newId("pay");
+    const ts = nowIso();
+    await run(
+      `INSERT INTO payments (id, campaign_id, user_id, provider, provider_payment_id, amount_cents, currency,
+         platform_fee_cents, creator_allocation_cents, status, test_mode, payment_method, created_at, updated_at)
+       VALUES (?, ?, ?, 'wallet', NULL, ?, ?, ?, ?, 'PENDING', ?, 'WALLET', ?, ?)`,
+      [id, campaignId, advertiserId, campaign.budget_cents, CURRENCY, feeCents, campaign.budget_cents - feeCents, TEST_MODE ? 1 : 0, ts, ts]
+    );
+    // Throws "Not enough balance" (and rolls everything back) if the balance is too low.
+    await require("./fundsService").debit(advertiserId, campaign.budget_cents, "CAMPAIGN_PAYMENT", { type: "Payment", id });
+    await handlePaymentSucceeded(await get("SELECT * FROM payments WHERE id = ?", [id]));
+    await auditService.log({ actorId: advertiserId, actorRole: "ADVERTISER", action: "Campaign paid from balance", targetType: "Payment", targetId: id, campaignId, details: `Rs ${(campaign.budget_cents / 100).toFixed(2)}` });
+    return get("SELECT * FROM payments WHERE id = ?", [id]);
+  });
+}
+
 /** Test-mode only: builds and immediately submits a signed webhook event, exactly as if the provider had sent it. */
 async function simulateWebhook({ paymentId, outcome }) {
   if (!TEST_MODE) throw httpError(403, "Webhook simulation is only available in test mode");
@@ -343,5 +377,5 @@ async function simulateWebhook({ paymentId, outcome }) {
 
 module.exports = {
   createCampaignCheckout, processWebhookEvent, simulateWebhook, TEST_MODE, httpError,
-  getManualMethods, createManualCheckout, submitManualProof, resolveManualPayment,
+  payCampaignFromFunds, getManualMethods, createManualCheckout, submitManualProof, resolveManualPayment,
 };

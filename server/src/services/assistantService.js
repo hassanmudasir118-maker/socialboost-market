@@ -16,12 +16,13 @@ const flag = (level, text) => ({ level, text }); // level: high | medium | info
 async function referenceUsedElsewhere(reference, ignore) {
   const ref = String(reference || "").trim().toLowerCase();
   if (ref.length < 3) return 0;
-  const [a, b, c] = await Promise.all([
+  const [a, b, c, d] = await Promise.all([
     all("SELECT id FROM payments WHERE LOWER(TRIM(manual_reference)) = ?", [ref]),
     all("SELECT id FROM membership_requests WHERE LOWER(TRIM(payment_reference)) = ?", [ref]),
     all("SELECT id FROM task_orders WHERE LOWER(TRIM(payment_reference)) = ?", [ref]),
+    all("SELECT id FROM deposits WHERE LOWER(TRIM(reference)) = ?", [ref]),
   ]);
-  return [...a, ...b, ...c].filter((r) => r.id !== ignore).length;
+  return [...a, ...b, ...c, ...d].filter((r) => r.id !== ignore).length;
 }
 
 async function accountFlags(userId) {
@@ -49,6 +50,28 @@ async function buildTodo() {
     const earlier = await get("SELECT COUNT(*)::int AS n FROM payments WHERE user_id = ? AND manual_review_status = 'CONFIRMED'", [p.user_id]);
     if (earlier.n === 0) flags.push(flag("info", "First payment from this person"));
     items.push({ kind: "PAYMENT", tab: "Manual payments", title: `Campaign payment Rs ${p.amount_cents / 100}`, detail: `${p.email} · ${p.payment_method || "manual"} · ID: ${p.manual_reference || "-"}${p.title ? ` · ${p.title}` : ""}`, createdAt: p.updated_at, flags });
+  }
+
+  // 1b. Add Money deposits
+  const deps = await all(
+    `SELECT d.*, u.email FROM deposits d JOIN users u ON u.id = d.user_id WHERE d.status = 'PENDING_REVIEW' ORDER BY d.updated_at LIMIT 50`);
+  for (const d of deps) {
+    const flags = await accountFlags(d.user_id);
+    if ((await referenceUsedElsewhere(d.reference, d.id)) > 0) flags.unshift(flag("high", "This transaction ID was already used elsewhere"));
+    if (d.amount_cents >= LARGE_PAYMENT_CENTS) flags.push(flag("medium", "Large amount: check your EasyPaisa app carefully"));
+    const earlier = await get("SELECT COUNT(*)::int AS n FROM deposits WHERE user_id = ? AND status = 'SUCCEEDED'", [d.user_id]);
+    if (earlier.n === 0) flags.push(flag("info", "First deposit from this person"));
+    items.push({ kind: "DEPOSIT", tab: "Deposits", title: `Deposit Rs ${d.amount_cents / 100}`, detail: `${d.email} · ${d.method} · ID: ${d.reference || "-"}`, createdAt: d.updated_at, flags });
+  }
+
+  // 1c. Refund requests
+  const refunds = await all(
+    `SELECT r.*, u.email FROM refund_requests r JOIN users u ON u.id = r.user_id WHERE r.status = 'PENDING' ORDER BY r.created_at LIMIT 50`);
+  for (const r of refunds) {
+    const flags = await accountFlags(r.user_id);
+    const dep = await get("SELECT COUNT(*)::int AS n FROM deposits WHERE user_id = ? AND status = 'SUCCEEDED'", [r.user_id]);
+    if (dep.n === 0) flags.unshift(flag("high", "This person never added money, but asks for a refund"));
+    items.push({ kind: "REFUND", tab: "Deposits", title: `Refund request Rs ${r.amount_cents / 100}`, detail: `${r.email} · ${r.method} ${maskNumber(r.account_number)}`, createdAt: r.created_at, flags });
   }
 
   // 2. Follower / like orders

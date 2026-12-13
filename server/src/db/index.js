@@ -35,7 +35,8 @@ const pool = new Pool({
       ? { rejectUnauthorized: false }
       : undefined,
   max: Number(process.env.PG_POOL_MAX || 10),
-  idleTimeoutMillis: 30_000,
+  idleTimeoutMillis: 60_000,
+  keepAlive: true,
   connectionTimeoutMillis: 5_000,
 });
 

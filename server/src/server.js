@@ -31,6 +31,21 @@ function validateProductionConfig() {
 
 validateProductionConfig();
 
+// Apply any new database migrations automatically every time the server
+// starts, so a deploy never needs a manual "npm run migrate" step. It is safe
+// to repeat: finished migrations are skipped, and each migration runs inside a
+// transaction. A failure is logged but does not stop the server from starting.
+// Set AUTO_MIGRATE=false to turn this off.
+function runMigrations() {
+  if (process.env.AUTO_MIGRATE === "false" || !process.env.DATABASE_URL) return;
+  const { spawnSync } = require("child_process");
+  const path = require("path");
+  console.log("Checking database migrations...");
+  const r = spawnSync(process.execPath, [path.join(__dirname, "db", "migrate.js"), "up"], { stdio: "inherit", env: process.env, timeout: 90000 });
+  if (r.status !== 0) console.error("WARNING: database migrations did not finish cleanly (see messages above). Starting the server anyway.");
+}
+runMigrations();
+
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {
   console.log(`SocialBoost Market API listening on http://localhost:${PORT}`);

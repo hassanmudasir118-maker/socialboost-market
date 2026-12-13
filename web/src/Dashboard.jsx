@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { LayoutGrid, Search, Handshake, Wallet, Users, Megaphone, Download, Flag, BarChart3, Settings, History, LogOut, Bell, UserCog, Banknote, Crown, Zap, TrendingUp, ListChecks } from "lucide-react";
+import { LayoutGrid, Search, Handshake, Wallet, Users, Megaphone, Download, Flag, BarChart3, Settings, History, LogOut, Bell, UserCog, Banknote, Crown, Zap, TrendingUp, ListChecks, Plus } from "lucide-react";
 import { api } from "./api";
 import { initials } from "./shared";
 import AdvertiserDashboard from "./AdvertiserDashboard";
@@ -10,6 +10,7 @@ import AccountSettings from "./AccountSettings";
 import Membership from "./Membership";
 import QuickTasks from "./QuickTasks";
 import Growth from "./Growth";
+import AddMoney from "./AddMoney";
 
 const NAV_CONFIG = {
   ADVERTISER: [
@@ -17,6 +18,7 @@ const NAV_CONFIG = {
     { key: "campaigns", label: "Campaigns", icon: Megaphone },
     { key: "marketplace", label: "Find creators", icon: Search },
     { key: "wallet", label: "Wallet", icon: Wallet },
+    { key: "addmoney", label: "Add Money", icon: Plus },
     { key: "membership", label: "Membership", icon: Crown },
   ],
   CREATOR: [
@@ -31,6 +33,8 @@ const NAV_CONFIG = {
     { key: "users", label: "Users", icon: Users },
     { key: "campaigns", label: "Campaigns", icon: Megaphone },
     { key: "withdrawals", label: "Withdrawals", icon: Download },
+    { key: "earnings", label: "Earnings", icon: TrendingUp },
+    { key: "deposits", label: "Deposits", icon: Banknote },
     { key: "manual-payments", label: "Manual payments", icon: Banknote },
     { key: "tasks", label: "Follower orders", icon: ListChecks },
     { key: "membership", label: "Memberships", icon: Crown },
@@ -110,9 +114,10 @@ export default function Dashboard({ session, onGo, onLogout, onSessionRefresh, i
         <div className="dash-content">
           {tab === "__account" && <AccountSettings session={session} onLogout={onLogout} onSessionRefresh={onSessionRefresh} socialCallback={socialCallback} onConsumeSocialCallback={onConsumeSocialCallback} />}
           {tab !== "__account" && session.role === "ADVERTISER" && tab === "marketplace" && <Marketplace />}
-          {tab !== "__account" && session.role === "ADVERTISER" && tab === "membership" && <Membership />}
+          {tab !== "__account" && session.role === "ADVERTISER" && tab === "membership" && <Membership onNavigate={setTab} />}
           {tab !== "__account" && session.role === "ADVERTISER" && tab === "growth" && <Growth />}
-          {tab !== "__account" && session.role === "ADVERTISER" && tab !== "marketplace" && tab !== "membership" && tab !== "growth" && <AdvertiserDashboard tab={tab} />}
+          {tab !== "__account" && session.role === "ADVERTISER" && (tab === "wallet" || tab === "addmoney") && <AddMoney key={tab} startAdding={tab === "addmoney"} />}
+          {tab !== "__account" && session.role === "ADVERTISER" && tab !== "marketplace" && tab !== "membership" && tab !== "growth" && tab !== "wallet" && tab !== "addmoney" && <AdvertiserDashboard tab={tab} />}
           {tab !== "__account" && session.role === "CREATOR" && tab === "quicktasks" && <QuickTasks />}
           {tab !== "__account" && session.role === "CREATOR" && tab !== "quicktasks" && <CreatorDashboard tab={tab} />}
           {tab !== "__account" && session.role === "ADMIN" && <AdminDashboard tab={tab} />}

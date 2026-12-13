@@ -171,11 +171,15 @@ router.post("/:orderId/claim", requireAuth, requireRole("CREATOR"), validate(cla
     if (seconds < taskService.MIN_SECONDS_ON_TARGET) throw taskService.httpError(400, "Please do the action first, then press Done");
     const since = new Date(Date.now() - 86400000).toISOString();
     const today = await get("SELECT COUNT(*)::int AS n FROM task_claims WHERE creator_id = ? AND claimed_at > ?", [req.user.id, since]);
-    if (today.n >= taskService.MAX_CLAIMS_PER_DAY) throw taskService.httpError(429, "Daily task limit reached. Come back tomorrow.");
+    if (today.n >= (await require("../services/engagementService").dailyLimitFor(req.user.id))) throw taskService.httpError(429, "Daily task limit reached. Come back tomorrow.");
     if ((await taskService.slotsTaken(o.id)) >= o.quantity) throw taskService.httpError(409, "All spots for this task are taken");
     await run("UPDATE task_claims SET status = 'PENDING', creator_username = ?, claimed_at = ? WHERE id = ?", [req.body.username, nowIso(), c.id]);
   });
   res.json({ ok: true, autoApproveHours: taskService.AUTO_APPROVE_HOURS });
+}));
+
+router.get("/progress", requireAuth, requireRole("CREATOR"), guard(async (req, res) => {
+  res.json(await require("../services/engagementService").getProgress(req.user.id));
 }));
 
 router.get("/my", requireAuth, requireRole("CREATOR"), guard(async (req, res) => {

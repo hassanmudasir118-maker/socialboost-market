@@ -429,8 +429,8 @@ function MembershipModule() {
           {pending.length === 0 ? <div className="empty">No requests waiting.</div> : pending.map((r) => (
             <div className="row" key={r.id}>
               <div>
-                <div className="row-title">{r.name || r.email} wants {r.planId}</div>
-                <div className="row-sub">{r.email} · Payment reference: <b>{r.paymentReference}</b></div>
+                <div className="row-title">{r.name || r.email} wants {r.planId} ({r.billing === "ANNUAL" ? "yearly" : "monthly"}) · {fmt(r.amount)}</div>
+                <div className="row-sub">{r.email} · Transaction ID: <b>{r.paymentReference}</b></div>
               </div>
               <div style={{ display: "flex", gap: 8 }}>
                 <button className="btn btn-primary btn-sm" onClick={() => act(api.adminApproveMembership, r.id)}>Payment received: activate</button>
@@ -468,12 +468,161 @@ function MembershipModule() {
   );
 }
 
+const DEP_BADGE = { PENDING_REVIEW: "badge-gold", SUCCEEDED: "badge-mint", FAILED: "badge-red", CANCELLED: "badge-muted", EXPIRED: "badge-muted", AWAITING_PAYMENT: "badge-muted" };
+function DepositsModule() {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState(null);
+  const load = () => api.adminDeposits().then(setD).catch((e) => setErr(e.message));
+  useEffect(() => { load(); }, []);
+  const act = async (fn, ...args) => { setErr(null); try { await fn(...args); await load(); } catch (e) { setErr(e.message); } };
+  if (!d) return <div className="empty">{err || "Loading…"}</div>;
+  const pending = d.deposits.filter((x) => x.status === "PENDING_REVIEW");
+  const rest = d.deposits.filter((x) => x.status !== "PENDING_REVIEW" && x.status !== "AWAITING_PAYMENT");
+  const refundsPending = d.refunds.filter((r) => r.status === "PENDING");
+  const refundsDone = d.refunds.filter((r) => r.status !== "PENDING");
+  return (
+    <>
+      {err && <p style={{ color: "var(--coral)", marginBottom: 12 }}>{err}</p>}
+      <div className="stat-grid">
+        <div className="stat-card"><div className="stat-val">{fmt(d.totals.confirmed)}</div><div className="stat-lbl">Confirmed deposits</div></div>
+        <div className="stat-card"><div className="stat-val">{fmt(d.totals.pending)}</div><div className="stat-lbl">Waiting for you</div></div>
+        <div className="stat-card"><div className="stat-val">{d.totals.failed}</div><div className="stat-lbl">Failed deposits</div></div>
+      </div>
+      <div className="panel" style={{ marginTop: 18 }}>
+        <div className="panel-head"><h3>Deposits: check your EasyPaisa / JazzCash app first</h3><span className="badge badge-gold">{pending.length}</span></div>
+        <div className="panel-body">
+          {pending.length === 0 ? <div className="empty">No deposits waiting.</div> : pending.map((x) => (
+            <div className="row" key={x.id}>
+              <div>
+                <div className="row-title">{fmt(x.amount)} · {x.method}</div>
+                <div className="row-sub">{x.email} · Transaction ID: <b>{x.reference}</b>{x.senderNumber ? ` · from ${x.senderNumber}` : ""} · {x.receiptNo}</div>
+              </div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button className="btn btn-primary btn-sm" onClick={() => act(api.adminApproveDeposit, x.id)}>Money received: add balance</button>
+                <button className="btn btn-ghost btn-sm" onClick={() => { const r = window.prompt("Reason (the user will see it)", "Payment not found"); if (r !== null) act(api.adminRejectDeposit, x.id, r); }}>Reject</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="panel" style={{ marginTop: 18 }}>
+        <div className="panel-head"><h3>Refund requests: send the money, then press Sent</h3><span className="badge badge-gold">{refundsPending.length}</span></div>
+        <div className="panel-body">
+          {refundsPending.length === 0 ? <div className="empty">No refund requests.</div> : refundsPending.map((r) => (
+            <div className="row" key={r.id}>
+              <div><div className="row-title">{fmt(r.amount)} to {r.method} {r.accountNumber}</div><div className="row-sub">{r.email}{r.accountName ? ` · ${r.accountName}` : ""}</div></div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button className="btn btn-primary btn-sm" onClick={() => act(api.adminRefundPaid, r.id)}>Sent</button>
+                <button className="btn btn-ghost btn-sm" onClick={() => { const x = window.prompt("Reason", ""); if (x !== null) act(api.adminRefundReject, r.id, x); }}>Reject (return to balance)</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="panel" style={{ marginTop: 18 }}>
+        <div className="panel-head"><h3>Past deposits and refunds</h3></div>
+        <div className="panel-body">
+          {rest.map((x) => (
+            <div className="row" key={x.id}>
+              <div><div className="row-title">{fmt(x.amount)} · {x.method}</div><div className="row-sub">{x.email} · {x.reference || "-"} · {x.receiptNo}{x.failureReason ? ` · ${x.failureReason}` : ""}</div></div>
+              <span className={`badge ${DEP_BADGE[x.status]}`}>{x.statusLabel}</span>
+            </div>
+          ))}
+          {refundsDone.map((r) => (
+            <div className="row" key={r.id}>
+              <div><div className="row-title">Refund {fmt(r.amount)}</div><div className="row-sub">{r.email} · {r.method} {r.accountNumber}</div></div>
+              <span className={`badge ${r.status === "PAID" ? "badge-mint" : "badge-red"}`}>{r.status === "PAID" ? "Sent" : "Rejected"}</span>
+            </div>
+          ))}
+          {rest.length + refundsDone.length === 0 && <div className="empty">Nothing yet.</div>}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function EarningsModule() {
+  const [days, setDays] = useState(30);
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState(null);
+  useEffect(() => { setD(null); api.adminEarnings(days).then(setD).catch((e) => setErr(e.message)); }, [days]);
+  const download = async () => {
+    try {
+      const blob = await api.adminEarningsCsv(days);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = `earnings-${days}days.csv`; a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) { setErr(e.message); }
+  };
+  if (!d) return <div className="empty">{err || "Loading…"}</div>;
+  const parts = [
+    ["Campaign commission", d.period.campaigns, d.lifetime.campaigns, "var(--coral)"],
+    ["Follower / like orders", d.period.quickTasks, d.lifetime.quickTasks, "var(--mint)"],
+    ["Memberships", d.period.membership, d.lifetime.membership, "var(--violet)"],
+  ];
+  return (
+    <>
+      <div className="earn-hero wl-fade">
+        <div>
+          <div className="wl-hero-lbl">Your earnings, last {days} days</div>
+          <div className="wl-hero-val mono">{fmt(d.period.total)}</div>
+          <div className="wl-hero-sub">All time: {fmt(d.lifetime.total)} · {d.counts.approvedTasks} tasks done · {d.counts.memberships} memberships sold</div>
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {[7, 30, 90].map((n) => <button key={n} className={`btn btn-sm ${days === n ? "btn-primary" : "btn-ghost"}`} onClick={() => setDays(n)}>{n} days</button>)}
+          <button className="btn btn-ghost btn-sm" onClick={download}>Download report (CSV)</button>
+        </div>
+      </div>
+      {err && <p style={{ color: "var(--coral)", marginTop: 10 }}>{err}</p>}
+      <div className="stat-grid" style={{ marginTop: 16 }}>
+        {parts.map(([label, period, life, color]) => (
+          <div className="stat-card" key={label} style={{ borderTop: `3px solid ${color}` }}>
+            <div className="stat-val">{fmt(period)}</div>
+            <div className="stat-lbl">{label}</div>
+            <div className="row-sub">All time: {fmt(life)}</div>
+          </div>
+        ))}
+      </div>
+      <div className="panel" style={{ marginTop: 18 }}>
+        <div className="panel-head"><h3>Earnings per day</h3></div>
+        <div className="panel-body" style={{ padding: 16, height: 280 }}>
+          <ResponsiveContainer>
+            <BarChart data={d.series}>
+              <CartesianGrid stroke="var(--border-soft)" vertical={false} />
+              <XAxis dataKey="date" tickFormatter={(v) => v.slice(5)} stroke="var(--text-faint)" fontSize={11} />
+              <YAxis stroke="var(--text-faint)" fontSize={11} />
+              <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10 }} />
+              <Bar dataKey="campaigns" name="Campaigns" stackId="a" fill="#FF6B4A" />
+              <Bar dataKey="quickTasks" name="Follower/like orders" stackId="a" fill="#4ADE94" />
+              <Bar dataKey="membership" name="Memberships" stackId="a" fill="#8B93F8" />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+      <div className="panel" style={{ marginTop: 18 }}>
+        <div className="panel-head"><h3>Careful: this money is not your profit</h3></div>
+        <div className="panel-body" style={{ padding: 20 }}>
+          <p>Your EasyPaisa / JazzCash should always keep at least <b className="mono">{fmt(d.notYours.total)}</b>:</p>
+          <div className="wl-order" style={{ marginTop: 12 }}>
+            <div className="wl-kv"><span>Creators have earned, not withdrawn yet</span><b className="mono">{fmt(d.notYours.creatorsOwed)}</b></div>
+            <div className="wl-kv"><span>Advertisers added (Add Money balance)</span><b className="mono">{fmt(d.notYours.advertiserBalances)}</b></div>
+          </div>
+          <p className="row-sub" style={{ marginTop: 10 }}>Profit is counted only when it is really earned: when a campaign payout completes, when an advertiser approves a follower/like task, and when a membership is paid.</p>
+        </div>
+      </div>
+    </>
+  );
+}
+
 export default function AdminDashboard({ tab }) {
   if (tab === "overview") return <Overview />;
   if (tab === "users") return <UsersModule />;
   if (tab === "campaigns") return <CampaignsModule />;
   if (tab === "withdrawals") return <WithdrawalsModule />;
   if (tab === "membership") return <MembershipModule />;
+  if (tab === "deposits") return <DepositsModule />;
+  if (tab === "earnings") return <EarningsModule />;
   if (tab === "tasks") return <TaskOrdersModule />;
   if (tab === "assistant") return <AssistantModule />;
   if (tab === "manual-payments") return <ManualPaymentsModule />;

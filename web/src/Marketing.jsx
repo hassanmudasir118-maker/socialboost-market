@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Menu, X, ArrowUpRight, ShieldCheck, CheckCircle2, Megaphone, Handshake, Moon, Sun, Bell } from "lucide-react";
+import { Menu, X, ArrowUpRight, ShieldCheck, CheckCircle2, Megaphone, Handshake, Moon, Sun, Bell, Zap, Wallet, Crown } from "lucide-react";
 import { PLATFORM_ICONS, PLATFORM_LABELS, PLATFORM_COLORS } from "./shared";
 
 export function Logo() {
@@ -66,7 +66,7 @@ export function Homepage({ onGo }) {
         <div className="wrap">
           <div className="eyebrow-row">
             <span className="eyebrow-dot" />
-            <span className="eyebrow-text">No fake followers. No bots. No purchased engagement — ever.</span>
+            <span className="eyebrow-text">Real people doing real tasks. No bots. No fake accounts.</span>
           </div>
           <h1>Real creators. Real audiences. Promotion that actually moves the needle.</h1>
           <p className="hero-sub">
@@ -89,6 +89,35 @@ export function Homepage({ onGo }) {
                 {PLATFORM_LABELS[key]}
               </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="section" id="features">
+        <div className="wrap">
+          <div className="section-head">
+            <div className="section-tag">What you can do here</div>
+            <h2>Earn, grow and pay the Pakistani way.</h2>
+          </div>
+          <div className="land-grid">
+            <div className="land-card">
+              <div className="land-ico"><Zap size={20} /></div>
+              <h3>Quick tasks for creators</h3>
+              <p>Follow, like or subscribe, press done, and earn. Level up, build a daily streak and climb the weekly leaderboard.</p>
+              <div className="land-rates"><span>Follow <b className="mono">Rs 5</b></span><span>Like <b className="mono">Rs 2.5</b></span><span>Subscribe <b className="mono">Rs 6</b></span></div>
+            </div>
+            <div className="land-card">
+              <div className="land-ico"><Wallet size={20} /></div>
+              <h3>Add Money in minutes</h3>
+              <p>Top up your balance with EasyPaisa, JazzCash or bank transfer, then pay for campaigns and orders in one tap. Every payment gets a receipt.</p>
+              <div className="pay-chips"><span>EasyPaisa</span><span>JazzCash</span><span>Bank transfer</span></div>
+            </div>
+            <div className="land-card">
+              <div className="land-ico"><Crown size={20} /></div>
+              <h3>Memberships that cut your cost</h3>
+              <p>Pro, VIP and Enterprise plans lower the platform commission on every campaign. Monthly or yearly, with an invoice each time.</p>
+              <div className="land-rates"><span>Pro</span><span>VIP</span><span>Enterprise</span></div>
+            </div>
           </div>
         </div>
       </section>

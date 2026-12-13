@@ -176,7 +176,14 @@ function PaymentBox({ campaign, onFunded }) {
   const [reference, setReference] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
-  useEffect(() => { api.manualMethods().then((r) => setManualMethods(r.methods)).catch(() => {}); }, []);
+  const [balance, setBalance] = useState(0);
+  useEffect(() => { api.manualMethods().then((r) => setManualMethods(r.methods)).catch(() => {}); api.depositsWallet().then((r) => setBalance(r.balance)).catch(() => {}); }, []);
+  const payFromBalance = async () => {
+    setBusy(true); setError("");
+    try { await api.payCampaignFromBalance(campaign.id); onFunded(); }
+    catch (err) { setError(err.message || "Could not pay from balance"); }
+    setBusy(false);
+  };
 
   const startCheckout = async () => {
     setBusy(true); setError("");
@@ -290,6 +297,7 @@ function PaymentBox({ campaign, onFunded }) {
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <button className="btn btn-ghost btn-sm" onClick={() => setShowPromo(!showPromo)}><Percent size={14} /> Promo code</button>
           <button className="btn btn-primary btn-sm" onClick={startCheckout} disabled={busy}><CreditCard size={14} /> {busy ? "Starting…" : "Proceed to checkout"}</button>
+          {balance >= campaign.budget && <button className="btn btn-primary btn-sm" onClick={payFromBalance} disabled={busy}>Pay from balance ({fmt(balance)})</button>}
           {manualMethods.map((m) => (
             <button key={m.method} className="btn btn-ghost btn-sm" onClick={() => startManualCheckout(m.method)} disabled={busy}>
               Pay via {m.label}

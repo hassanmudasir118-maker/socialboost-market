@@ -16,7 +16,10 @@ const router = express.Router();
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 const VERIFY_TOKEN_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const isDev = process.env.NODE_ENV !== "production";
-const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 12);
+// Cost 10 is the standard minimum and about 4x faster than 12. The server is
+// small, so a cost of 12 made every login and sign-up take several seconds.
+const BCRYPT_COST = 10;
+const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", BCRYPT_COST);
 
 function makeReferralCode(name) {
   const base = (name || "USER").replace(/[^a-zA-Z]/g, "").toUpperCase().slice(0, 4) || "USER";
@@ -58,7 +61,7 @@ router.post("/register", validate(registerSchema), asyncHandler(async (req, res)
   if (existing) return res.status(409).json({ error: "An account with this email already exists" });
 
   const userId = await transaction(async () => {
-    const passwordHash = await bcrypt.hash(password, 12);
+    const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
     const id = newId("usr");
     const ts = nowIso();
     await run(
@@ -100,6 +103,9 @@ router.post("/register", validate(registerSchema), asyncHandler(async (req, res)
   );
   const verifyLink = emailService.sendVerificationEmail(email.toLowerCase(), raw);
 
+  // Tell the owner on Telegram (no personal data in the message).
+  try { require("../services/assistantService").alertAdmin(`New ${role === "CREATOR" ? "creator" : "advertiser"} signed up. Check Admin > Users.`); } catch (_) {}
+
   const user = await get("SELECT * FROM users WHERE id = ?", [userId]);
   const { accessToken, refreshToken } = await sessionService.createSession(userId, clientMeta(req));
 
@@ -122,6 +128,13 @@ router.post("/login", validate(loginSchema), asyncHandler(async (req, res) => {
   const passwordOk = await bcrypt.compare(password, user ? user.password_hash : DUMMY_HASH);
   if (!user || !passwordOk) {
     return res.status(401).json({ error: "Invalid email or password" });
+  }
+  // Old accounts were saved with the slower cost of 12. Re-save the password
+  // at the faster cost now that we know it is correct (does not block login).
+  if (bcrypt.getRounds(user.password_hash) > BCRYPT_COST) {
+    bcrypt.hash(password, BCRYPT_COST)
+      .then((h) => run("UPDATE users SET password_hash = ? WHERE id = ?", [h, user.id]))
+      .catch(() => {});
   }
   if (user.suspended) return res.status(403).json({ error: "This account has been suspended. Contact support." });
 
@@ -217,7 +230,7 @@ router.post("/reset-password", validate(resetSchema), asyncHandler(async (req, r
   if (!record || record.used_at || new Date(record.expires_at) < new Date()) {
     return res.status(400).json({ error: "This reset link is invalid or has expired" });
   }
-  const passwordHash = await bcrypt.hash(req.body.newPassword, 12);
+  const passwordHash = await bcrypt.hash(req.body.newPassword, BCRYPT_COST);
   const ts = nowIso();
   await run("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?", [passwordHash, ts, record.user_id]);
   await run("UPDATE password_reset_tokens SET used_at = ? WHERE id = ?", [ts, record.id]);
@@ -234,7 +247,7 @@ router.post("/change-password", requireAuth, validate(changePasswordSchema), asy
   if (!(await bcrypt.compare(req.body.currentPassword, user.password_hash))) {
     return res.status(401).json({ error: "Current password is incorrect" });
   }
-  const passwordHash = await bcrypt.hash(req.body.newPassword, 12);
+  const passwordHash = await bcrypt.hash(req.body.newPassword, BCRYPT_COST);
   await run("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?", [passwordHash, nowIso(), user.id]);
   await auditService.log({ actorId: user.id, actorRole: user.role, action: "Password changed", targetType: "User", targetId: user.id });
   res.json({ ok: true });
