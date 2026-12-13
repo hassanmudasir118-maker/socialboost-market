@@ -11,6 +11,7 @@ import Membership from "./Membership";
 import QuickTasks from "./QuickTasks";
 import Growth from "./Growth";
 import AddMoney from "./AddMoney";
+import Insights from "./Insights";
 
 const NAV_CONFIG = {
   ADVERTISER: [
@@ -112,6 +113,7 @@ export default function Dashboard({ session, onGo, onLogout, onSessionRefresh, i
           </div>
         </div>
         <div className="dash-content">
+          {tab === DEFAULT_TAB[session.role] && <Insights role={session.role} onNavigate={setTab} />}
           {tab === "__account" && <AccountSettings session={session} onLogout={onLogout} onSessionRefresh={onSessionRefresh} socialCallback={socialCallback} onConsumeSocialCallback={onConsumeSocialCallback} />}
           {tab !== "__account" && session.role === "ADVERTISER" && tab === "marketplace" && <Marketplace />}
           {tab !== "__account" && session.role === "ADVERTISER" && tab === "membership" && <Membership onNavigate={setTab} />}

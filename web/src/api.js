@@ -179,6 +179,7 @@ export const api = {
   setAutoRenew: (on) => request("/membership/auto-renew", { method: "POST", body: { on } }),
   membershipInvoices: () => request("/membership/invoices"),
   membershipInvoice: (id) => request(`/membership/invoices/${id}`),
+  getInsights: () => request("/insights"),
   adminEarnings: (days) => request(`/earnings?days=${days}`),
   adminEarningsCsv: async (days) => {
     const res = await fetch(`${BASE_URL}/earnings/export.csv?days=${days}`, { headers: { Authorization: `Bearer ${getAccessToken()}` } });

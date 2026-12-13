@@ -19,6 +19,7 @@ const taskRoutes = require("./routes/tasks");
 const assistantRoutes = require("./routes/assistant");
 const depositRoutes = require("./routes/deposits");
 const earningsRoutes = require("./routes/earnings");
+const insightsRoutes = require("./routes/insights");
 const db = require("./db");
 
 const app = express();
@@ -42,21 +43,33 @@ app.use("/api/payments/webhook", express.raw({ type: "*/*", limit: "1mb" }));
 app.use(express.json({ limit: "2mb" }));
 app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
 
-// Generic rate limit; auth routes get a tighter one to slow credential stuffing.
-app.use("/api/", rateLimit({ windowMs: 60_000, max: 300 }));
-app.use("/api/auth/", rateLimit({ windowMs: 60_000, max: 20 }));
+// Rate limits. Many Pakistani users share one mobile-network IP address, so
+// limits are counted per logged-in user (or per email for login) and the
+// per-IP limits are kept generous. They still stop password guessing.
+const crypto = require("crypto");
+const ipOf = (req) => req.ip || "unknown";
+const perUserOrIp = (req) => {
+  const h = req.headers.authorization;
+  return h ? "u:" + crypto.createHash("sha1").update(h).digest("hex") : "ip:" + ipOf(req);
+};
+app.use("/api/", rateLimit({
+  windowMs: 60_000, max: (req) => (req.headers.authorization ? 300 : 1200), keyGenerator: perUserOrIp,
+}));
+app.use("/api/auth/", rateLimit({ windowMs: 60_000, max: 120 }));
 app.use("/api/auth/forgot-password", rateLimit({ windowMs: 15 * 60_000, max: 5 }));
-// Slow down password guessing: 10 failed logins per 15 minutes per IP
-// (successful logins don't count against the limit).
+// Password guessing: 10 failed logins per 15 minutes for the same email from
+// the same network, plus a high cap per network for bots that try many emails.
+// Successful logins never count.
+const tooMany = { error: "Too many login attempts. Please wait 15 minutes and try again." };
 app.use("/api/auth/login", rateLimit({
-  windowMs: 15 * 60_000,
-  max: 10,
-  skipSuccessfulRequests: true,
-  message: { error: "Too many login attempts. Please wait 15 minutes and try again." },
+  windowMs: 15 * 60_000, max: 10, skipSuccessfulRequests: true, message: tooMany,
+  keyGenerator: (req) => ipOf(req) + "|" + String((req.body && req.body.email) || "").trim().toLowerCase(),
+}));
+app.use("/api/auth/login", rateLimit({
+  windowMs: 15 * 60_000, max: 150, skipSuccessfulRequests: true, message: tooMany,
 }));
 app.use("/api/auth/register", rateLimit({
-  windowMs: 60 * 60_000,
-  max: 20,
+  windowMs: 60 * 60_000, max: 100,
   message: { error: "Too many sign-ups from this network. Please try again later." },
 }));
 
@@ -89,6 +102,7 @@ app.use("/api/tasks", taskRoutes);
 app.use("/api/assistant", assistantRoutes);
 app.use("/api/deposits", depositRoutes);
 app.use("/api/earnings", earningsRoutes);
+app.use("/api/insights", insightsRoutes);
 
 app.use((req, res) => res.status(404).json({ error: "Not found" }));
 

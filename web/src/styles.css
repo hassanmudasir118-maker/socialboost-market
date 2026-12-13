@@ -617,3 +617,17 @@
   .plan-grid { grid-template-columns: 1fr; }
   .prog-top { gap: 14px; }
 }
+
+/* ---- Phase A: dashboard summary ---- */
+.ins-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ins-num { font-size: 24px; font-weight: 700; margin: 6px 0 2px; }
+.ins-title { display: flex; align-items: center; gap: 8px; font-weight: 700; margin-bottom: 8px; }
+.ins-row { display: flex; align-items: center; gap: 12px; padding: 10px 6px; border-top: 1px solid var(--border); cursor: pointer; border-radius: 8px; }
+.ins-row:first-of-type { border-top: 0; }
+.ins-row:hover { background: rgba(127,127,127,.08); }
+.ins-bar { height: 6px; border-radius: 99px; background: var(--border); margin-top: 6px; overflow: hidden; }
+.ins-bar-fill { height: 100%; border-radius: 99px; background: var(--mint); transition: width .6s ease; }
+.skel { border-radius: 8px; background: linear-gradient(90deg, rgba(127,127,127,.12), rgba(127,127,127,.24), rgba(127,127,127,.12)); background-size: 200% 100%; animation: skel 1.3s infinite; }
+@keyframes skel { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+@media (max-width: 720px) { .ins-grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .skel { animation: none; } .ins-bar-fill { transition: none; } }
